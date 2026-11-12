@@ -311,6 +311,32 @@ pub enum BatChargeState {
     IsNotCharging = 3,
 }
 
+/// Power Source `FeatureMap` (global attribute 0xFFFC): what kind of source
+/// this is. A source is wired, a battery, or both; the battery attributes
+/// below apply only with `battery`, and the wired ones only with `wired`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, facet::Facet)]
+pub struct PowerSourceFeatures {
+    /// Bit 0 `WIRED`.
+    pub wired: bool,
+
+    /// Bit 1 `BAT`.
+    pub battery: bool,
+
+    /// Bit 2 `RECHG` (requires `battery`).
+    pub rechargeable: bool,
+
+    /// Bit 3 `REPLC` (requires `battery`).
+    pub replaceable: bool,
+}
+
+/// Power Source `WiredCurrentType` (attribute 0x0005) values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, facet::Facet)]
+#[repr(u8)]
+pub enum WiredCurrentType {
+    Ac = 0,
+    Dc = 1,
+}
+
 /// Power Source cluster (0x002F).
 ///
 /// Note the specification's two unusual units: `bat_percent_remaining` is in
@@ -318,14 +344,22 @@ pub enum BatChargeState {
 /// the underlying hardware reports minutes.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, facet::Facet)]
 pub struct PowerSourceCluster {
+    /// Feature map.
+    pub features: PowerSourceFeatures,
+
     /// Attribute 0x0000 `Status`.
     pub status: PowerSourceStatus,
 
-    /// Attribute 0x0001 `Order` (preference when several sources exist).
-    pub order: u8,
+    /// Attribute 0x0001 `Order`: the node draws on an available source with
+    /// a lower order before one with a higher order. Null when the device
+    /// does not say which it prefers.
+    pub order: Option<u8>,
 
     /// Attribute 0x0002 `Description`.
     pub description: String,
+
+    /// Attribute 0x0005 `WiredCurrentType` (wired sources only).
+    pub wired_current_type: Option<WiredCurrentType>,
 
     /// Attribute 0x000B `BatVoltage` (millivolts).
     pub bat_voltage: Option<u32>,
@@ -376,6 +410,30 @@ pub struct ElectricalPowerMeasurementCluster {
 
     /// Attribute 0x000C `Frequency` (millihertz).
     pub frequency: Option<i64>,
+}
+
+/// Power Topology `FeatureMap` (global attribute 0xFFFC): which endpoints an
+/// endpoint's electrical measurements cover. The specification requires
+/// exactly one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, facet::Facet)]
+#[repr(u8)]
+pub enum PowerTopology {
+    /// Feature `NODE`: power provided to or consumed from the entire node.
+    Node = 0,
+
+    /// Feature `TREE`: power provided to or consumed from this endpoint and
+    /// its child endpoints.
+    Tree = 1,
+}
+
+/// Power Topology cluster (0x009C).
+///
+/// Mandatory beside Electrical Power Measurement on an Electrical Sensor:
+/// a measurement means nothing until it says what it is a measurement of.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, facet::Facet)]
+pub struct PowerTopologyCluster {
+    /// Feature map.
+    pub topology: PowerTopology,
 }
 
 /// One entry of Mode Select's `SupportedModes` (attribute 0x0002).
@@ -564,4 +622,25 @@ pub enum WeatherCondition {
 pub struct WeatherConditionCluster {
     /// Current normalised condition (null if unknown).
     pub condition: Option<WeatherCondition>,
+}
+
+/// Battery storage control (hearthd-local, 0xFC06): the limits a home battery
+/// is charged and discharged within.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, facet::Facet)]
+pub struct BatteryStorageControlCluster {
+    /// Writable ceiling on charging power (int64, milliwatts; null if
+    /// unknown).
+    pub charge_power_limit: Option<i64>,
+
+    /// Highest value `charge_power_limit` accepts (int64, milliwatts; null if
+    /// unknown).
+    pub max_charge_power_limit: Option<i64>,
+
+    /// Writable state of charge charging stops at (uint8, percent 0..100;
+    /// null if unknown).
+    pub charge_limit: Option<u8>,
+
+    /// Writable state of charge held back from discharge (uint8, percent
+    /// 0..100; null if unknown).
+    pub reserve: Option<u8>,
 }

@@ -35,6 +35,7 @@ mod write;
 
 pub use clusters::BatChargeLevel;
 pub use clusters::BatChargeState;
+pub use clusters::BatteryStorageControlCluster;
 pub use clusters::BooleanStateCluster;
 pub use clusters::CloudCoverCluster;
 pub use clusters::ColorControlCluster;
@@ -59,7 +60,10 @@ pub use clusters::OnOffCluster;
 pub use clusters::PlaybackState;
 pub use clusters::PowerMode;
 pub use clusters::PowerSourceCluster;
+pub use clusters::PowerSourceFeatures;
 pub use clusters::PowerSourceStatus;
+pub use clusters::PowerTopology;
+pub use clusters::PowerTopologyCluster;
 pub use clusters::PrecipitationCluster;
 pub use clusters::PressureMeasurementCluster;
 pub use clusters::RelativeHumidityMeasurementCluster;
@@ -72,6 +76,7 @@ pub use clusters::UvIndexCluster;
 pub use clusters::WeatherCondition;
 pub use clusters::WeatherConditionCluster;
 pub use clusters::WindMeasurementCluster;
+pub use clusters::WiredCurrentType;
 pub use commands::ClusterCommand;
 pub use commands::ColorControlCommand;
 pub use commands::LevelControlCommand;
@@ -124,6 +129,7 @@ pub enum Cluster {
     ThermostatUserInterfaceConfiguration(ThermostatUserInterfaceConfigurationCluster) = 0x0204,
     PowerSource(PowerSourceCluster) = 0x002F,
     ElectricalPowerMeasurement(ElectricalPowerMeasurementCluster) = 0x0090,
+    PowerTopology(PowerTopologyCluster) = 0x009C,
     ModeSelect(ModeSelectCluster) = 0x0050,
     PressureMeasurement(PressureMeasurementCluster) = 0x0403,
     MediaPlayback(MediaPlaybackCluster) = 0x0506,
@@ -134,6 +140,7 @@ pub enum Cluster {
     UvIndex(UvIndexCluster) = 0xFC03,
     Precipitation(PrecipitationCluster) = 0xFC04,
     WeatherCondition(WeatherConditionCluster) = 0xFC05,
+    BatteryStorageControl(BatteryStorageControlCluster) = 0xFC06,
 }
 
 const _: () = {
