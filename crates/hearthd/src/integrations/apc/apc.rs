@@ -47,6 +47,8 @@ use crate::matter::Node;
 use crate::matter::OnOffCluster;
 use crate::matter::OnOffCommand;
 use crate::matter::PowerMode;
+use crate::matter::PowerTopology;
+use crate::matter::PowerTopologyCluster;
 
 /// Integration name reported to the engine.
 const INTEGRATION_NAME: &str = "apc";
@@ -182,15 +184,18 @@ impl Pdu {
         let mut nodes = vec![node(
             self.meter_key(),
             self.key.clone(),
-            Endpoint::from_clusters([Cluster::ElectricalPowerMeasurement(
-                ElectricalPowerMeasurementCluster {
+            Endpoint::from_clusters([
+                Cluster::ElectricalPowerMeasurement(ElectricalPowerMeasurementCluster {
                     power_mode: PowerMode::Ac,
                     voltage: None,
                     active_power: None,
                     active_current: poll.load_milliamps,
                     frequency: None,
-                },
-            )])
+                }),
+                Cluster::PowerTopology(PowerTopologyCluster {
+                    topology: PowerTopology::Node,
+                }),
+            ])
             .with_device_types([DeviceType::ElectricalSensor]),
         )];
 
@@ -625,6 +630,12 @@ mod tests {
                 active_power: None,
                 active_current: Some(1_000),
                 frequency: None,
+            })
+        );
+        assert_eq!(
+            meter.endpoints[&ENDPOINT].clusters["PowerTopology"],
+            Cluster::PowerTopology(PowerTopologyCluster {
+                topology: PowerTopology::Node,
             })
         );
 

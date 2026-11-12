@@ -76,6 +76,7 @@ use crate::matter::OnOffCluster;
 use crate::matter::OnOffCommand;
 use crate::matter::PowerMode;
 use crate::matter::PowerSourceCluster;
+use crate::matter::PowerSourceFeatures;
 use crate::matter::PowerSourceStatus;
 use crate::matter::RelativeHumidityMeasurementCluster;
 use crate::matter::RoomAirConditionerTag;
@@ -298,13 +299,19 @@ fn power_source(state: &DeviceState) -> PowerSourceCluster {
     let soc = state.display().bms_batt_soc;
 
     PowerSourceCluster {
+        features: PowerSourceFeatures {
+            battery: true,
+            rechargeable: true,
+            ..Default::default()
+        },
         status: if soc.is_some() {
             PowerSourceStatus::Active
         } else {
             PowerSourceStatus::Unspecified
         },
-        order: 0,
+        order: Some(0),
         description: "Internal battery".to_string(),
+        wired_current_type: None,
         bat_voltage: state
             .runtime()
             .bms_batt_vol
@@ -1376,7 +1383,7 @@ mod tests {
          1 TemperatureMeasurement: {"cluster":"TemperatureMeasurement","measured_value":2150}
          1 Thermostat: {"cluster":"Thermostat","local_temperature":2150,"occupied_cooling_setpoint":2200,"occupied_heating_setpoint":null,"control_sequence_of_operation":"CoolingAndHeating","system_mode":"Cool","abs_min_heat_setpoint_limit":1600,"abs_max_heat_setpoint_limit":3000,"abs_min_cool_setpoint_limit":1600,"abs_max_cool_setpoint_limit":3000}
          1 ThermostatUserInterfaceConfiguration: {"cluster":"ThermostatUserInterfaceConfiguration","temperature_display_mode":"Celsius"}
-         2 PowerSource: {"cluster":"PowerSource","status":"Active","order":0,"description":"Internal battery","bat_voltage":51200,"bat_percent_remaining":152,"bat_time_remaining":7200,"bat_charge_level":null,"bat_charge_state":null,"bat_time_to_full_charge":null}
+         2 PowerSource: {"cluster":"PowerSource","features":{"wired":false,"battery":true,"rechargeable":true,"replaceable":false},"status":"Active","order":0,"description":"Internal battery","wired_current_type":null,"bat_voltage":51200,"bat_percent_remaining":152,"bat_time_remaining":7200,"bat_charge_level":null,"bat_charge_state":null,"bat_time_to_full_charge":null}
          3 TemperatureMeasurement: {"cluster":"TemperatureMeasurement","measured_value":1400}
          4 TemperatureMeasurement: {"cluster":"TemperatureMeasurement","measured_value":3100}
          5 TemperatureMeasurement: {"cluster":"TemperatureMeasurement","measured_value":4150}
