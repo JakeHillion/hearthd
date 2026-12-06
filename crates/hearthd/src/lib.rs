@@ -6,6 +6,7 @@ mod integrations;
 pub mod matter;
 #[cfg(any(feature = "integration_ecoflow", feature = "integration_metno"))]
 mod tls;
+mod voice;
 
 #[cfg(doc)]
 pub mod examples;
