@@ -220,6 +220,7 @@ async fn write_node_attribute(
 /// Create the API router with all endpoints
 fn create_router(state: Arc<AppState>) -> Router {
     Router::new()
+        .merge(crate::voice::router())
         .route("/v1/ping", get(ping))
         .route("/v1/info", get(info))
         .route("/v1/state", get(get_state))
