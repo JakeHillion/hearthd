@@ -74,7 +74,7 @@ fn gcd(a: u32, b: u32) -> u32 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
-fn sinc(x: f64) -> f64 {
+pub(super) fn sinc(x: f64) -> f64 {
     if x == 0.0 {
         1.0
     } else {
@@ -83,7 +83,7 @@ fn sinc(x: f64) -> f64 {
 }
 
 /// The Blackman window over `-1.0..=1.0`.
-fn blackman(x: f64) -> f64 {
+pub(super) fn blackman(x: f64) -> f64 {
     let angle = std::f64::consts::PI * x;
     0.42 + 0.5 * angle.cos() + 0.08 * (2.0 * angle).cos()
 }

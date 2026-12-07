@@ -72,7 +72,7 @@ async fn transcribe_half_a_second(connection: DuplexStream) {
     }
 }
 
-fn service(streaming: bool) -> Router {
+pub(super) fn service(streaming: bool) -> Router {
     serving(move |connection| transcribe(connection, streaming))
 }
 
@@ -100,7 +100,12 @@ fn mounted(voice: Arc<Voice>) -> Router {
     Router::new().nest("/v1/voice", super::router(voice))
 }
 
-async fn request(app: &Router, method: &str, uri: &str, body: Body) -> (StatusCode, Value) {
+pub(super) async fn request(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Body,
+) -> (StatusCode, Value) {
     let request = Request::builder()
         .method(method)
         .uri(uri)
@@ -184,7 +189,10 @@ async fn a_command_is_transcribed_without_the_audio_before_it() {
     let exchange = begin(&app).await;
     let answers = speak(&app, &exchange).await;
 
-    assert_eq!(answers[0], json!({ "status": "listening", "text": "" }));
+    assert_eq!(
+        answers[0],
+        json!({ "status": "listening", "text": "", "code": null })
+    );
     // A second of speech, then 700 ms of silence in 250 ms uploads.
     assert_eq!(answers.len(), 1 + 4 + 3);
     assert_eq!(answers.last().unwrap()["status"], "finishing");
@@ -224,8 +232,8 @@ async fn a_transcriber_can_end_the_command_before_hearthd_does() {
     upload(&app, &exchange, 0, &speech(2 * RATE)).await;
     let mut sent = 2 * RATE;
     let mut answer = Value::Null;
-    // A second of speech, with no silence for hearthd to end it on.
-    for _ in 0..4 {
+    // Two seconds of speech, with no silence for hearthd to end it on.
+    for _ in 0..8 {
         tokio::time::sleep(Duration::from_millis(250)).await;
         answer = upload(&app, &exchange, sent, &speech(RATE / 4)).await.1;
         sent += RATE / 4;
@@ -270,7 +278,10 @@ async fn an_unreachable_transcriber_fails_the_exchange() {
     ));
     let exchange = begin(&app).await;
     let (_, last) = request(&app, "GET", &exchange, Body::empty()).await;
-    assert_eq!(last, json!({ "status": "failed", "text": "" }));
+    assert_eq!(
+        last,
+        json!({ "status": "failed", "text": "", "code": null })
+    );
     let (status, answer) = upload(&app, &exchange, 0, &speech(RATE)).await;
     assert_eq!((status, answer), (StatusCode::OK, last));
 }
