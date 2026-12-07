@@ -18,6 +18,8 @@ pub struct Config {
     pub integrations: IntegrationsConfig,
     pub automations: AutomationsConfig,
     pub aliases: AliasesConfig,
+    #[cfg(feature = "voice")]
+    pub voice: Option<crate::voice::Config>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, ConfigValue)]
@@ -1161,6 +1163,47 @@ port = "1883"
         assert!(err.contains("'integrations.mqtt.broker'"), "{err}");
         assert!(err.contains("'integrations.mqtt.port'"), "{err}");
         assert!(err.contains("'integrations.mqtt.client_id'"), "{err}");
+    }
+
+    #[cfg(feature = "voice")]
+    #[test]
+    fn voice_config() {
+        let (config, diagnostics) = load_single(
+            "voice",
+            r#"
+[voice.transcriber]
+host = "whisper.lan"
+"#,
+        )
+        .unwrap();
+
+        assert!(diagnostics.0.is_empty());
+        let voice = config.voice.expect("voice configured");
+        assert_eq!(voice.end_of_speech_silence_ms, 700);
+        assert_eq!(voice.transcriber.host, "whisper.lan");
+        assert_eq!(voice.transcriber.port, 10300);
+    }
+
+    #[cfg(feature = "voice")]
+    #[test]
+    fn voice_is_off_unless_configured() {
+        let (config, _) = load_single("no_voice", "[http]\nport = 9000\n").unwrap();
+        assert!(config.voice.is_none());
+    }
+
+    #[cfg(feature = "voice")]
+    #[test]
+    fn voice_config_needs_a_transcriber() {
+        let errors = load_errors("voice_invalid", "[voice]\nend_of_speech_silence_ms = 500\n");
+        insta::assert_snapshot!(errors, @"
+        Error: Validation error in 'voice.transcriber.host'
+           ╭─[ config.toml:1:1 ]
+           │
+         1 │ [voice]
+           │ ───┬───  
+           │    ╰───── host is required
+        ───╯
+        ");
     }
 
     #[test]
