@@ -23,6 +23,8 @@ use crate::engine::ResolveError;
 use crate::matter::AttributeWrite;
 use crate::matter::ClusterCommand;
 use crate::matter::EndpointId;
+#[cfg(feature = "voice")]
+use crate::voice;
 
 /// Response for the /v1/ping endpoint
 #[derive(Serialize)]
@@ -224,14 +226,19 @@ fn create_router(services: Services) -> Router {
         version: env!("CARGO_PKG_VERSION"),
         engine: services.engine,
     });
-    Router::new()
+    let router = Router::new()
         .route("/v1/ping", get(ping))
         .route("/v1/info", get(info))
         .route("/v1/state", get(get_state))
         .route("/v1/nodes/{name}/command", post(send_node_command))
         .route("/v1/nodes/{name}/write", post(write_node_attribute))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+        .with_state(state);
+    #[cfg(feature = "voice")]
+    let router = match services.voice {
+        Some(voice) => router.nest("/v1/voice", voice::router(voice)),
+        None => router,
+    };
+    router.layer(TraceLayer::new_for_http())
 }
 
 /// Start the HTTP API server

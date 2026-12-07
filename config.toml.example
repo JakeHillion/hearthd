@@ -131,6 +131,22 @@ longitude = 10.7579
 # serial = "TEST1234567890123"
 # client_id = "11111111-2222-4333-8444-555555555555"
 
+# Voice. Kiosks that hear a wake word stream their microphone to hearthd,
+# which transcribes the command and gives the kiosk the text to act on. The
+# voice endpoints are only served when this table is present.
+#
+# [voice]
+# How much silence ends a spoken command.
+# end_of_speech_silence_ms = 700
+#
+# The Wyoming speech-to-text server that commands are sent to. A server that
+# transcribes while audio arrives lets kiosks show the command as it is
+# spoken; with any other, the text appears once the command has ended.
+#
+# [voice.transcriber]
+# host = "whisper.example.com"
+# port = 10300
+
 # Aliases: extra names for nodes. Every node is already addressable by the
 # slugged name its integration gave it (a Zigbee2MQTT friendly name, a
 # Snapcast client name, a config key) and by its id, both shown in

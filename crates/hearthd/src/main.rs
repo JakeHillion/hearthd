@@ -103,7 +103,7 @@ async fn run_daemon(config: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>
 
     // Wrap engine in Arc for thread-safe sharing
     let engine: Arc<hearthd::Engine> = Arc::new(engine);
-    let services = hearthd::Services::new(engine.clone());
+    let services = hearthd::Services::new(engine.clone(), &cfg);
 
     info!("hearthd started");
 
