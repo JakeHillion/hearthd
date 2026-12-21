@@ -4,6 +4,7 @@ pub mod config;
 mod engine;
 mod integrations;
 pub mod matter;
+mod services;
 #[cfg(any(feature = "integration_ecoflow", feature = "integration_metno"))]
 mod tls;
 
@@ -19,3 +20,4 @@ pub use config::format_diagnostics_plain;
 pub use engine::Engine;
 pub use engine::State;
 pub use integrations::Command as IntegrationCommand;
+pub use services::Services;

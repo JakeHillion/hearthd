@@ -16,6 +16,7 @@ use tokio::net::TcpListener;
 use tower_http::trace::TraceLayer;
 
 use crate::Engine;
+use crate::Services;
 use crate::engine::Event;
 use crate::engine::NodeId;
 use crate::engine::ResolveError;
@@ -218,7 +219,11 @@ async fn write_node_attribute(
 }
 
 /// Create the API router with all endpoints
-fn create_router(state: Arc<AppState>) -> Router {
+fn create_router(services: Services) -> Router {
+    let state = Arc::new(AppState {
+        version: env!("CARGO_PKG_VERSION"),
+        engine: services.engine,
+    });
     Router::new()
         .route("/v1/ping", get(ping))
         .route("/v1/info", get(info))
@@ -237,7 +242,7 @@ fn create_router(state: Arc<AppState>) -> Router {
 /// # Arguments
 /// * `listen` - The IP address to listen on (e.g., "127.0.0.1")
 /// * `port` - The port to listen on (e.g., 8565)
-/// * `engine` - Shared reference to the Engine for querying state
+/// * `services` - The parts of hearthd that the endpoints expose
 /// * `shutdown_rx` - A oneshot receiver that will trigger graceful shutdown
 ///
 /// # Returns
@@ -245,13 +250,10 @@ fn create_router(state: Arc<AppState>) -> Router {
 pub async fn serve(
     listen: String,
     port: u16,
-    engine: Arc<Engine>,
+    services: Services,
     shutdown_rx: tokio::sync::oneshot::Receiver<()>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let version = env!("CARGO_PKG_VERSION");
-
-    let state = Arc::new(AppState { version, engine });
-    let app = create_router(state);
+    let app = create_router(services);
 
     let addr: SocketAddr = format!("{}:{}", listen, port).parse()?;
     tracing::info!("Starting HTTP API server on {}", addr);
