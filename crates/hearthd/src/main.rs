@@ -103,7 +103,7 @@ async fn run_daemon(config: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>
 
     // Wrap engine in Arc for thread-safe sharing
     let engine: Arc<hearthd::Engine> = Arc::new(engine);
-    let engine_for_http = engine.clone();
+    let services = hearthd::Services::new(engine.clone());
 
     info!("hearthd started");
 
@@ -118,9 +118,7 @@ async fn run_daemon(config: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>
     let http_listen = cfg.http.listen.clone();
     let http_port = cfg.http.port;
     let http_server = tokio::spawn(async move {
-        if let Err(e) =
-            hearthd::api::serve(http_listen, http_port, engine_for_http, shutdown_rx).await
-        {
+        if let Err(e) = hearthd::api::serve(http_listen, http_port, services, shutdown_rx).await {
             warn!("HTTP API server error: {}", e);
         }
     });
