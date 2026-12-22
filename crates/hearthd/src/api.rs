@@ -22,6 +22,7 @@ use crate::Services;
 use crate::engine::Event;
 use crate::engine::NodeId;
 use crate::engine::ResolveError;
+use crate::kiosks;
 use crate::matter::AttributeWrite;
 use crate::matter::ClusterCommand;
 use crate::matter::EndpointId;
@@ -118,7 +119,7 @@ async fn get_state(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     (StatusCode::OK, Json(snapshot))
 }
 
-fn failure(status: StatusCode, message: String) -> Response {
+pub fn failure(status: StatusCode, message: String) -> Response {
     (
         status,
         Json(SubmitResponse {
@@ -234,7 +235,8 @@ fn create_router(services: Services) -> Router {
         .route("/v1/state", get(get_state))
         .route("/v1/nodes/{name}/command", post(send_node_command))
         .route("/v1/nodes/{name}/write", post(write_node_attribute))
-        .with_state(state);
+        .with_state(state)
+        .nest("/v1/kiosks", kiosks::router(services.kiosks));
     #[cfg(feature = "voice")]
     let router = match services.voice {
         Some(voice) => router.nest("/v1/voice", voice::router(voice)),

@@ -276,22 +276,7 @@ impl Engine {
     /// under, otherwise the id itself in hex. Whether the node is currently
     /// announced is a separate question, answered by the state snapshot.
     pub fn resolve(&self, name: &str) -> Result<NodeId, ResolveError> {
-        let state = self.state.load();
-        if let Some(id) = state.aliases.get(name) {
-            return Ok(*id);
-        }
-        match state.names.get(name).map(Vec::as_slice) {
-            Some([id]) => return Ok(*id),
-            Some(ids) => {
-                return Err(ResolveError::Ambiguous {
-                    name: name.to_string(),
-                    ids: ids.to_vec(),
-                });
-            }
-            None => {}
-        }
-        name.parse()
-            .map_err(|_| ResolveError::Unknown(name.to_string()))
+        self.state.load().resolve(name)
     }
 
     /// What a configured alias names, if `name` is one.

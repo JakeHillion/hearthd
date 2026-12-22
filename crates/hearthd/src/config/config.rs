@@ -18,6 +18,7 @@ pub struct Config {
     pub integrations: IntegrationsConfig,
     pub automations: AutomationsConfig,
     pub aliases: AliasesConfig,
+    pub kiosks: HashMap<String, crate::kiosks::Config>,
     #[cfg(feature = "voice")]
     pub voice: Option<crate::voice::Config>,
 }
@@ -172,6 +173,16 @@ impl Config {
     }
 }
 
+impl Validate for Config {
+    fn validate(&self, validation: &mut Validation<'_>) {
+        if self.kiosks.contains_key("template") {
+            validation.field("kiosks").key("template").error(
+                "a kiosk cannot be named 'template': /v1/kiosks/template is where templates are served",
+            );
+        }
+    }
+}
+
 impl Validate for LocationsConfig {
     fn validate(&self, validation: &mut Validation<'_>) {
         if let Some(default) = &self.default {
@@ -259,6 +270,18 @@ desktop = { integration = "wake_on_lan", key = "desktop" }
             let err = result.expect_err("config should be rejected").to_string();
             assert!(err.contains(&format!("aliases.{bad}")), "{err}");
         }
+    }
+
+    #[test]
+    fn a_kiosk_cannot_be_named_template() {
+        let errors = load_errors(
+            "kiosk_name",
+            "[kiosks.template]\ntemplate = \"hall.json\"\n",
+        );
+        assert!(
+            errors.contains("a kiosk cannot be named 'template'"),
+            "{errors}"
+        );
     }
 
     #[test]

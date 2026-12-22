@@ -3,6 +3,7 @@ pub mod automations;
 pub mod config;
 mod engine;
 mod integrations;
+mod kiosks;
 pub mod matter;
 mod services;
 #[cfg(any(feature = "integration_ecoflow", feature = "integration_metno"))]
