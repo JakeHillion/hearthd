@@ -245,20 +245,29 @@ fn create_router(services: Services) -> Router {
     router.layer(TraceLayer::new_for_http().make_span_with(request_span))
 }
 
+/// The header a kiosk gives its name in. Anything can claim any name, so it is
+/// for the log and nothing else.
+const KIOSK: &str = "hearthd-kiosk";
+
 /// The span every line logged while handling `request` is in. It is at info,
-/// unlike tower-http's own, so that the agent is on warnings even when debug
-/// is filtered out.
+/// unlike tower-http's own, so that the agent and the kiosk are on warnings
+/// even when debug is filtered out.
 fn request_span(request: &Request) -> tracing::Span {
     let agent = request
         .headers()
         .get(USER_AGENT)
         .and_then(|agent| agent.to_str().ok());
+    let kiosk = request
+        .headers()
+        .get(KIOSK)
+        .map(|kiosk| String::from_utf8_lossy(kiosk.as_bytes()));
     tracing::info_span!(
         "request",
         method = %request.method(),
         uri = %request.uri(),
         version = ?request.version(),
         agent,
+        kiosk = kiosk.as_deref(),
     )
 }
 

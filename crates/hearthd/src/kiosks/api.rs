@@ -61,6 +61,7 @@ struct ListedKiosk<'a> {
 }
 
 async fn list(State(kiosks): State<Arc<Kiosks>>) -> Response {
+    tracing::debug!("Handling /v1/kiosks request");
     let mut names: Vec<&str> = kiosks.kiosks.keys().map(String::as_str).collect();
     names.sort_unstable();
     let kiosks = names.into_iter().map(|name| ListedKiosk { name }).collect();
@@ -75,6 +76,7 @@ struct StateResponse {
 }
 
 async fn state(State(kiosks): State<Arc<Kiosks>>, Path(name): Path<String>) -> Response {
+    tracing::debug!("Handling /v1/kiosks/{name}/state request");
     let Some(kiosk) = kiosks.kiosks.get(&name) else {
         return not_found(format!("unknown kiosk: {name}"));
     };
@@ -90,6 +92,7 @@ async fn state(State(kiosks): State<Arc<Kiosks>>, Path(name): Path<String>) -> R
 }
 
 async fn template(State(kiosks): State<Arc<Kiosks>>, Path(hash): Path<String>) -> Response {
+    tracing::debug!("Handling /v1/kiosks/template/{hash} request");
     let mut loaded = kiosks.kiosks.values().flatten();
     match loaded.find(|kiosk| kiosk.template.hash == hash) {
         Some(kiosk) => {
