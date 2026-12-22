@@ -4,8 +4,10 @@ use std::sync::Arc;
 use axum::Json;
 use axum::Router;
 use axum::extract::Path;
+use axum::extract::Request;
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::http::header::USER_AGENT;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::get;
@@ -238,7 +240,24 @@ fn create_router(services: Services) -> Router {
         Some(voice) => router.nest("/v1/voice", voice::router(voice)),
         None => router,
     };
-    router.layer(TraceLayer::new_for_http())
+    router.layer(TraceLayer::new_for_http().make_span_with(request_span))
+}
+
+/// The span every line logged while handling `request` is in. It is at info,
+/// unlike tower-http's own, so that the agent is on warnings even when debug
+/// is filtered out.
+fn request_span(request: &Request) -> tracing::Span {
+    let agent = request
+        .headers()
+        .get(USER_AGENT)
+        .and_then(|agent| agent.to_str().ok());
+    tracing::info_span!(
+        "request",
+        method = %request.method(),
+        uri = %request.uri(),
+        version = ?request.version(),
+        agent,
+    )
 }
 
 /// Start the HTTP API server
