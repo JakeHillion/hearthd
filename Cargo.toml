@@ -31,6 +31,7 @@ rand = "0.9"
 # keep that default out.
 reqwest = { version = "0.13", default-features = false, features = ["charset", "gzip", "http2", "json", "query", "rustls-no-provider"] }
 rumqttc = { version = "0.25", default-features = false }
+rustfft = "6"
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 webpki-roots = "1"
 serde = { version = "1", features = ["derive", "rc"] }

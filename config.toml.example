@@ -132,8 +132,9 @@ longitude = 10.7579
 # client_id = "11111111-2222-4333-8444-555555555555"
 
 # Voice. Kiosks that hear a wake word stream their microphone to hearthd,
-# which transcribes the command and gives the kiosk the text to act on. The
-# voice endpoints are only served when this table is present.
+# which transcribes the command and gives the text to the kiosk closest to
+# whoever spoke, for it to act on. The voice endpoints are only served when
+# this table is present.
 #
 # [voice]
 # How much silence ends a spoken command.
