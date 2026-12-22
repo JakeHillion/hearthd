@@ -154,6 +154,22 @@ longitude = 10.7579
 # host = "whisper.example.com"
 # port = 10300
 
+# Kiosks. Each [kiosks.<name>] is a wall panel, which asks for
+# /v1/kiosks/<name>/state and draws the dashboard its template describes.
+#
+# A template is JSON. Wherever it holds {"$": "<path>"} or {"$@": "<path>"},
+# hearthd sends the kiosk what is at that path: a node's name, as
+# /v1/nodes/<name> takes it, then the way into that node as /v1/state shows it,
+# such as "hallway_light.endpoints.1.clusters.OnOff.on_off". An item of an array
+# goes by its index, from 0. A kiosk is sent nothing it has not bound, and a name
+# that is no node is logged and sent as null.
+#
+# Templates are read at startup. One that cannot be read is logged, and only
+# its own kiosk goes without.
+#
+# [kiosks.hallway]
+# template = "/etc/hearthd/kiosks/hallway.json"
+
 # Aliases: extra names for nodes. Every node is already addressable by the
 # slugged name its integration gave it (a Zigbee2MQTT friendly name, a
 # Snapcast client name, a config key) and by its id, both shown in
