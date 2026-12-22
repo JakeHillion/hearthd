@@ -100,6 +100,13 @@ longitude = 10.7579
 # [integrations.apc.pdus.rack.outlets.8]
 # enabled = false
 
+# The sun. Each named location gets a node, named after it as "<location>_sun",
+# giving the sun's elevation and azimuth there. It is worked out from the time
+# and the location's coordinates, once a minute.
+#
+# [integrations.sun]
+# locations = ["home"]
+
 # Wake on LAN, over ICMP ping. Each configured host becomes a "switch.<name>"
 # entity whose state reflects whether the host answers a ping. Toggling the
 # switch on sends a Wake-on-LAN magic packet to wake the host; "off" is a
