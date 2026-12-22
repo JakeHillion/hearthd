@@ -5,7 +5,7 @@ edition = "2021"
 license.workspace = true
 
 [features]
-default = ["integration_mqtt", "integration_ecoflow", "integration_metno", "integration_snapcast", "integration_apc", "integration_wake_on_lan", "integration_anker_solix", "voice"]
+default = ["integration_mqtt", "integration_ecoflow", "integration_metno", "integration_snapcast", "integration_sun", "integration_apc", "integration_wake_on_lan", "integration_anker_solix", "voice"]
 integration_anker_solix = ["hearthd_config/uuid", "dep:bluer", "dep:libc", "dep:futures", "dep:uuid", "dep:aes-gcm", "dep:p256", "dep:toml"]
 integration_mqtt = ["dep:rumqttc"]
 integration_ecoflow = [
@@ -19,6 +19,7 @@ integration_ecoflow = [
 ]
 integration_metno = ["dep:reqwest", "dep:rustls", "dep:webpki-roots"]
 integration_snapcast = []
+integration_sun = []
 integration_apc = ["dep:snmp2"]
 integration_wake_on_lan = ["dep:surge-ping"]
 voice = ["dep:uuid"]

@@ -644,3 +644,17 @@ pub struct BatteryStorageControlCluster {
     /// 0..100; null if unknown).
     pub reserve: Option<u8>,
 }
+
+/// Sun position (hearthd-local, 0xFC07): where the sun is in the sky. This is
+/// its geometric position. The atmosphere bends its light, so that near the
+/// horizon it is seen about half a degree higher.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, facet::Facet)]
+pub struct SunPositionCluster {
+    /// Height above the horizon (int16, tenths of a degree, -900..900,
+    /// negative while the sun is below it).
+    pub elevation: i16,
+
+    /// Direction, clockwise from true north (uint16, tenths of a degree,
+    /// 0..3600).
+    pub azimuth: u16,
+}

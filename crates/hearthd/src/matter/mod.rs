@@ -67,6 +67,7 @@ pub use clusters::PowerTopologyCluster;
 pub use clusters::PrecipitationCluster;
 pub use clusters::PressureMeasurementCluster;
 pub use clusters::RelativeHumidityMeasurementCluster;
+pub use clusters::SunPositionCluster;
 pub use clusters::SystemMode;
 pub use clusters::TemperatureDisplayMode;
 pub use clusters::TemperatureMeasurementCluster;
@@ -141,6 +142,7 @@ pub enum Cluster {
     Precipitation(PrecipitationCluster) = 0xFC04,
     WeatherCondition(WeatherConditionCluster) = 0xFC05,
     BatteryStorageControl(BatteryStorageControlCluster) = 0xFC06,
+    SunPosition(SunPositionCluster) = 0xFC07,
 }
 
 const _: () = {

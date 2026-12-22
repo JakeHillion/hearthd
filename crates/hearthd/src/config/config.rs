@@ -108,6 +108,9 @@ pub struct IntegrationsConfig {
     #[cfg(feature = "integration_snapcast")]
     pub snapcast: Option<crate::integrations::snapcast::SnapcastConfig>,
 
+    #[cfg(feature = "integration_sun")]
+    pub sun: Option<crate::integrations::sun::SunConfig>,
+
     #[cfg(feature = "integration_apc")]
     pub apc: Option<crate::integrations::apc::ApcConfig>,
 
