@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::sync::Arc;
 
-use arc_swap::ArcSwap;
 use tokio::sync::Mutex;
 use tokio::sync::mpsc;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tracing::error;
 use tracing::info;
@@ -34,8 +34,8 @@ use crate::matter::Node;
 /// This structure handles the flow of events, applying automations to them, sending them to the
 /// correct integration, and maintaining a view of the world with State.
 pub struct Engine {
-    /// Centralized state snapshot (readers load the Arc, writer stores a new one)
-    state: ArcSwap<State>,
+    /// Centralized state snapshot (readers clone the Arc, writer sends a new one)
+    state: watch::Sender<Arc<State>>,
 
     /// What each node id is bound to: the integration that announced it and
     /// its local key. Routes invokes and writes, and is what makes a node id
@@ -90,7 +90,7 @@ impl Engine {
     pub fn new() -> Self {
         let (event_tx, event_rx) = mpsc::channel(EVENT_CHANNEL_SIZE);
         Self {
-            state: ArcSwap::new(Arc::default()),
+            state: watch::Sender::default(),
             bindings: std::sync::Mutex::new(HashMap::new()),
             aliases: HashMap::new(),
             integration_channels: HashMap::new(),
@@ -106,7 +106,7 @@ impl Engine {
     /// node, which is exactly what the node's id is derived from, so every
     /// alias resolves from here on whether or not the node ever appears.
     pub fn load_aliases(&mut self, aliases: &AliasesConfig) {
-        let mut state = State::clone(&self.state.load());
+        let mut state = State::clone(&self.state.borrow());
         for (name, target) in &aliases.aliases {
             let key = NodeKey {
                 integration: target.integration.as_str().into(),
@@ -116,7 +116,7 @@ impl Engine {
             state.aliases.insert(name.clone(), node_id);
             self.aliases.insert(name.clone(), key);
         }
-        self.state.store(Arc::new(state));
+        self.state.send_replace(Arc::new(state));
     }
 
     /// Register integrations from configuration
@@ -267,7 +267,12 @@ impl Engine {
     ///
     /// Clones the `Arc` (atomic refcount bump), essentially free.
     pub fn state_snapshot(&self) -> Arc<State> {
-        self.state.load_full()
+        self.state.borrow().clone()
+    }
+
+    /// Follow the engine state: the current snapshot, and word of each new one.
+    pub fn follow_state(&self) -> watch::Receiver<Arc<State>> {
+        self.state.subscribe()
     }
 
     /// Resolve a name to a node id.
@@ -276,7 +281,7 @@ impl Engine {
     /// under, otherwise the id itself in hex. Whether the node is currently
     /// announced is a separate question, answered by the state snapshot.
     pub fn resolve(&self, name: &str) -> Result<NodeId, ResolveError> {
-        self.state.load().resolve(name)
+        self.state.borrow().resolve(name)
     }
 
     /// What a configured alias names, if `name` is one.
@@ -353,7 +358,7 @@ impl Engine {
                 }
 
                 {
-                    let mut state = State::clone(&self.state.load());
+                    let mut state = State::clone(&self.state.borrow());
                     let name = discovered_name(&node);
 
                     // A re-announcement under a new name is how an
@@ -389,7 +394,7 @@ impl Engine {
                     }
 
                     state.nodes.insert(node_id, node);
-                    self.state.store(Arc::new(state));
+                    self.state.send_replace(Arc::new(state));
                 }
             }
             Event::NodeRemoved { node_id } => {
@@ -397,13 +402,13 @@ impl Engine {
                 info!("Node removed: {}", node_id);
 
                 {
-                    let mut state = State::clone(&self.state.load());
+                    let mut state = State::clone(&self.state.borrow());
                     if let Some(node) = state.nodes.remove(&node_id) {
                         if let Some(name) = discovered_name(&node) {
                             forget_name(&mut state, &name, node_id);
                         }
                     }
-                    self.state.store(Arc::new(state));
+                    self.state.send_replace(Arc::new(state));
                 }
 
                 if let Ok(mut bindings) = self.bindings.lock() {
@@ -424,14 +429,14 @@ impl Engine {
                 );
 
                 {
-                    let mut state = State::clone(&self.state.load());
+                    let mut state = State::clone(&self.state.borrow());
                     if let Some(node) = state.nodes.get_mut(&node_id) {
                         let endpoint = node.endpoints.entry(endpoint_id).or_default();
                         endpoint
                             .clusters
                             .insert(cluster.name().to_string(), cluster);
                     }
-                    self.state.store(Arc::new(state));
+                    self.state.send_replace(Arc::new(state));
                 }
             }
             Event::Invoke {

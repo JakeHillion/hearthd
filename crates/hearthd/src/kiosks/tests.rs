@@ -8,16 +8,25 @@ use axum::body::Body;
 use axum::body::to_bytes;
 use axum::http::Request;
 use axum::http::StatusCode;
+use axum::http::header::ETAG;
+use axum::http::header::IF_NONE_MATCH;
+use axum::response::Response;
 use serde_json::json;
 use tempfile::TempDir;
+use tokio::task::JoinHandle;
+use tokio::time::Duration;
+use tokio::time::Instant;
+use tokio::time::sleep;
 use tower::ServiceExt;
 
 use super::*;
 use crate::Config;
+use crate::engine::Event;
 use crate::engine::Integration;
 use crate::engine::IntegrationSender;
 use crate::engine::ToIntegrationMessage;
 use crate::matter::Cluster;
+use crate::matter::ClusterCommand;
 use crate::matter::Endpoint;
 use crate::matter::LevelControlCluster;
 use crate::matter::LocalKey;
@@ -25,9 +34,13 @@ use crate::matter::ModeOption;
 use crate::matter::ModeSelectCluster;
 use crate::matter::Node;
 use crate::matter::OnOffCluster;
+use crate::matter::OnOffCommand;
 
-/// Announces its nodes and does nothing else.
-struct House(Vec<Node>);
+/// Announces its nodes, and does as it is told with whether they are on.
+struct House {
+    nodes: Vec<Node>,
+    tx: Option<IntegrationSender>,
+}
 
 #[async_trait]
 impl Integration for House {
@@ -36,16 +49,28 @@ impl Integration for House {
     }
 
     async fn setup(&mut self, tx: IntegrationSender) -> Result<(), Box<dyn Error + Send>> {
-        for node in self.0.drain(..) {
+        for node in self.nodes.drain(..) {
             tx.node_added(node).await.unwrap();
         }
+        self.tx = Some(tx);
         Ok(())
     }
 
     async fn handle_message(
         &mut self,
-        _msg: ToIntegrationMessage,
+        msg: ToIntegrationMessage,
     ) -> Result<(), Box<dyn Error + Send>> {
+        if let ToIntegrationMessage::InvokeCommand {
+            key,
+            endpoint_id,
+            command: ClusterCommand::OnOff(command),
+        } = msg
+        {
+            let on_off = command == OnOffCommand::On;
+            let cluster = Cluster::OnOff(OnOffCluster { on_off });
+            let tx = self.tx.as_ref().unwrap();
+            tx.report(&key, endpoint_id, cluster).await.unwrap();
+        }
         Ok(())
     }
 
@@ -146,7 +171,13 @@ fn house(templates: &[(&str, &str)]) -> (Arc<Kiosks>, TempDir) {
         lamp("light/4", "Twin"),
         heater("heater/1", "Heater"),
     ];
-    engine.register_integration("house".to_string(), Box::new(House(nodes.into())));
+    engine.register_integration(
+        "house".to_string(),
+        Box::new(House {
+            nodes: nodes.into(),
+            tx: None,
+        }),
+    );
     (Kiosks::new(Arc::new(engine), &config), dir)
 }
 
@@ -163,6 +194,46 @@ async fn state(kiosks: &Arc<Kiosks>, name: &str) -> Value {
     let (status, body) = get(kiosks, &format!("/v1/kiosks/{name}/state")).await;
     assert_eq!(status, StatusCode::OK);
     serde_json::from_slice(&body).unwrap()
+}
+
+/// Tell `light` to turn off, and give it time to.
+async fn turn_off(kiosks: &Kiosks, light: &str) {
+    let event = Event::Invoke {
+        node_id: kiosks.engine.resolve(light).unwrap(),
+        endpoint_id: 1,
+        command: ClusterCommand::OnOff(OnOffCommand::Off),
+    };
+    kiosks.engine.submit(event).await.unwrap();
+    sleep(Duration::from_secs(1)).await;
+}
+
+/// Ask for the bedroom's state as a kiosk that has seen `tag` and would have
+/// the request held, and give it time to be.
+async fn hold(kiosks: &Arc<Kiosks>, tag: &str, prefer: &str) -> JoinHandle<Response> {
+    let app = Router::new().nest("/v1/kiosks", router(kiosks.clone()));
+    let request = Request::get("/v1/kiosks/bedroom/state")
+        .header(IF_NONE_MATCH, tag)
+        .header("prefer", prefer)
+        .body(Body::empty())
+        .unwrap();
+    let held = tokio::spawn(async move { app.oneshot(request).await.unwrap() });
+    sleep(Duration::from_secs(1)).await;
+    held
+}
+
+fn tag(response: &Response) -> String {
+    response.headers()[ETAG].to_str().unwrap().to_string()
+}
+
+/// A bedroom kiosk that binds only whether its lamp is on, and the tag of its
+/// state.
+async fn bedroom() -> (Arc<Kiosks>, TempDir, String) {
+    let template = r#"{"$": "bedroom_lamp.endpoints.1.clusters.OnOff.on_off"}"#;
+    let (kiosks, dir) = kiosks(&[("bedroom", template)]).await;
+    let response = hold(&kiosks, "\"other\"", "wait=60").await.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let tag = tag(&response);
+    (kiosks, dir, tag)
 }
 
 fn problems(kiosks: &Kiosks, name: &str) -> Vec<String> {
@@ -333,4 +404,55 @@ async fn a_template_that_does_not_load_costs_only_its_own_kiosk() {
     );
     let (status, _) = get(&kiosks, "/v1/kiosks/loft/state").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_request_is_answered_when_what_the_kiosk_binds_changes() {
+    let (kiosks, _dir, seen) = bedroom().await;
+
+    let held = hold(&kiosks, &seen, "wait=60").await;
+    turn_off(&kiosks, "hall_light").await;
+    assert!(!held.is_finished());
+
+    turn_off(&kiosks, "bedroom_lamp").await;
+    assert!(held.is_finished());
+    let response = held.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_ne!(tag(&response), seen);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        body["state"],
+        json!({"bedroom_lamp": {"endpoints": {"1": {"clusters": {"OnOff": {"on_off": false}}}}}})
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_request_is_held_as_long_as_it_asks_up_to_a_minute() {
+    let (kiosks, _dir, seen) = bedroom().await;
+
+    for (prefer, seconds) in [
+        ("respond-async", 0),
+        ("wait=soon", 0),
+        ("respond-async, wait=20", 20),
+        ("wait=600", 60),
+    ] {
+        let start = Instant::now();
+        let response = hold(&kiosks, &seen, prefer).await.await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "{prefer}");
+        assert_eq!(tag(&response), seen);
+        assert_eq!(start.elapsed().as_secs(), seconds.max(1), "{prefer}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_request_is_answered_when_the_server_closes() {
+    let (kiosks, _dir, seen) = bedroom().await;
+
+    let held = hold(&kiosks, &seen, "wait=60").await;
+    assert!(!held.is_finished());
+    kiosks.close();
+    sleep(Duration::from_secs(1)).await;
+    assert!(held.is_finished());
+    assert_eq!(held.await.unwrap().status(), StatusCode::NOT_MODIFIED);
 }
