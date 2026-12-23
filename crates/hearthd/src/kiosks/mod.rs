@@ -18,6 +18,7 @@ pub use config::Config;
 use serde_json::Map;
 use serde_json::Value;
 use template::Template;
+use tokio::sync::watch;
 
 use crate::Engine;
 use crate::State;
@@ -26,6 +27,8 @@ pub struct Kiosks {
     engine: Arc<Engine>,
     /// By name; `None` where the template could not be loaded.
     kiosks: HashMap<String, Option<Kiosk>>,
+    /// Whether requests being held are to be answered now.
+    closing: watch::Sender<bool>,
 }
 
 struct Kiosk {
@@ -59,14 +62,26 @@ impl Kiosks {
                 (name.clone(), kiosk)
             })
             .collect();
-        Arc::new(Self { engine, kiosks })
+        Arc::new(Self {
+            engine,
+            kiosks,
+            closing: watch::Sender::default(),
+        })
     }
 
-    /// What `kiosk`'s template binds, logging any change in what is wrong
-    /// with it.
-    fn state(&self, name: &str, kiosk: &Kiosk) -> Map<String, Value> {
-        let (state, problems) = self.bound(&kiosk.template);
-        let mut known = kiosk.problems.lock().unwrap();
+    /// Stop holding requests, as the server waits for them all to be answered
+    /// before it shuts down.
+    pub fn close(&self) {
+        self.closing.send_replace(true);
+    }
+}
+
+impl Kiosk {
+    /// What the template of this kiosk, called `name`, binds in
+    /// `engine_state`, logging any change in what is wrong with it.
+    fn state(&self, name: &str, engine_state: &State) -> Map<String, Value> {
+        let (state, problems) = self.template.bound(engine_state);
+        let mut known = self.problems.lock().unwrap();
         for problem in problems.difference(&known) {
             tracing::warn!("kiosk {name}: {problem}");
         }
@@ -76,17 +91,19 @@ impl Kiosks {
         *known = problems;
         state
     }
+}
 
-    /// What `template` binds, and what is wrong with its bindings.
-    fn bound(&self, template: &Template) -> (Map<String, Value>, BTreeSet<String>) {
-        let engine_state = self.engine.state_snapshot();
+impl Template {
+    /// What the template binds in `engine_state`, and what is wrong with its
+    /// bindings.
+    fn bound(&self, engine_state: &State) -> (Map<String, Value>, BTreeSet<String>) {
         let mut problems = BTreeSet::new();
-        let state = template
+        let state = self
             .bindings
             .iter()
             .map(|(name, paths)| {
                 let mut selected = Value::Null;
-                match node(&engine_state, name) {
+                match node(engine_state, name) {
                     Ok(value) => {
                         for path in paths {
                             let found = path.iter().try_fold(&value, |at, field| get(at, field));

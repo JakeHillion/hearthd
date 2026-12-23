@@ -290,6 +290,7 @@ pub async fn serve(
     services: Services,
     shutdown_rx: tokio::sync::oneshot::Receiver<()>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let kiosks = services.kiosks.clone();
     let app = create_router(services);
 
     let addr: SocketAddr = format!("{}:{}", listen, port).parse()?;
@@ -298,9 +299,10 @@ pub async fn serve(
     let listener = TcpListener::bind(addr).await?;
 
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
+        .with_graceful_shutdown(async move {
             shutdown_rx.await.ok();
             tracing::info!("HTTP API server shutting down gracefully");
+            kiosks.close();
         })
         .await?;
 
