@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::Mutex;
 use tokio::sync::mpsc;
@@ -55,13 +56,20 @@ pub struct Engine {
     /// The producing end of the event stream, cloned to every producer.
     event_tx: StreamSender,
 
+    /// Tells every integration task to shut down.
+    stop: watch::Sender<bool>,
+
     /// Handles for integration tasks
-    integration_handles: Vec<JoinHandle<()>>,
+    integration_handles: Mutex<Vec<JoinHandle<()>>>,
 }
 
 /// Capacity of the event stream. Provides backpressure when producers send
 /// faster than the engine can process.
 const EVENT_CHANNEL_SIZE: usize = 1024;
+
+/// How long the integrations get to shut down. Must exceed the deadline
+/// `anker_solix` gives its Bluetooth disconnect.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn engine_error(message: String) -> Box<dyn Error + Send> {
     Box::new(std::io::Error::other(message))
@@ -96,7 +104,8 @@ impl Engine {
             integration_channels: HashMap::new(),
             event_rx: Mutex::new(event_rx),
             event_tx,
-            integration_handles: Vec::new(),
+            stop: watch::Sender::new(false),
+            integration_handles: Mutex::default(),
         }
     }
 
@@ -168,6 +177,7 @@ impl Engine {
     pub fn register_integration(&mut self, name: String, mut integration: Box<dyn Integration>) {
         let (to_integration_tx, mut to_integration_rx) = mpsc::unbounded_channel();
         let sender = self.sender_for(&name);
+        let mut stop = self.stop.subscribe();
 
         self.integration_channels
             .insert(name.clone(), to_integration_tx);
@@ -181,7 +191,12 @@ impl Engine {
             }
 
             // Process commands from engine
-            while let Some(msg) = to_integration_rx.recv().await {
+            loop {
+                let msg = tokio::select! {
+                    _ = stop.wait_for(|stop| *stop) => break,
+                    msg = to_integration_rx.recv() => msg,
+                };
+                let Some(msg) = msg else { break };
                 if let Err(e) = integration.handle_message(msg).await {
                     warn!("Integration '{}' failed to handle message: {}", name, e);
                 }
@@ -192,7 +207,27 @@ impl Engine {
             }
         });
 
-        self.integration_handles.push(handle);
+        self.integration_handles.get_mut().push(handle);
+    }
+
+    /// Shut every integration down, and wait for them to finish.
+    ///
+    /// `run` must still be running: integrations withdraw their nodes through
+    /// the event stream as they stop.
+    pub async fn shutdown(&self) {
+        self.stop.send_replace(true);
+        let mut handles = self.integration_handles.lock().await;
+        let finished = tokio::time::timeout(SHUTDOWN_TIMEOUT, async {
+            for handle in handles.drain(..) {
+                if let Err(e) = handle.await {
+                    warn!("Integration task failed: {}", e);
+                }
+            }
+        })
+        .await;
+        if finished.is_err() {
+            warn!("Integrations did not shut down within {SHUTDOWN_TIMEOUT:?}");
+        }
     }
 
     /// What `node_id` is currently bound to, if anything.
@@ -482,6 +517,9 @@ impl Default for Engine {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::Ordering;
+
     use async_trait::async_trait;
 
     use super::*;
@@ -889,5 +927,63 @@ mod tests {
             engine.resolve("nonsense"),
             Err(ResolveError::Unknown("nonsense".into()))
         );
+    }
+
+    /// Takes a while to shut down, and reports as it does.
+    struct Lingering {
+        tx: Option<IntegrationSender>,
+        shut_down: Arc<AtomicBool>,
+    }
+
+    #[async_trait]
+    impl Integration for Lingering {
+        fn name(&self) -> &str {
+            "lingering"
+        }
+
+        async fn setup(&mut self, tx: IntegrationSender) -> Result<(), Box<dyn Error + Send>> {
+            self.tx = Some(tx);
+            Ok(())
+        }
+
+        async fn handle_message(
+            &mut self,
+            _msg: ToIntegrationMessage,
+        ) -> Result<(), Box<dyn Error + Send>> {
+            Ok(())
+        }
+
+        async fn shutdown(&mut self) -> Result<(), Box<dyn Error + Send>> {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let tx = self.tx.take().expect("set up before shutdown");
+            // More than the stream holds, so this only finishes while the
+            // engine is still consuming.
+            for _ in 0..=EVENT_CHANNEL_SIZE {
+                tx.node_added(lamp("lamp-1"))
+                    .await
+                    .map_err(|e| -> Box<dyn Error + Send> { Box::new(e) })?;
+            }
+            self.shut_down.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_waits_for_integrations_to_shut_down() {
+        let shut_down = Arc::new(AtomicBool::new(false));
+        let mut engine = Engine::new();
+        engine.register_integration(
+            "lingering".into(),
+            Box::new(Lingering {
+                tx: None,
+                shut_down: shut_down.clone(),
+            }),
+        );
+        let (engine, _rx, running) = start(engine);
+
+        engine.shutdown().await;
+
+        assert!(shut_down.load(Ordering::SeqCst));
+        running.abort();
     }
 }

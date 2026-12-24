@@ -162,6 +162,9 @@ async fn run_daemon(config: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>
         }
     }
 
+    // The engine must outlive the integrations, which report to it as they stop.
+    engine.shutdown().await;
+
     // Stop the engine if it's still running
     engine_handle.abort();
     match engine_handle.await {
